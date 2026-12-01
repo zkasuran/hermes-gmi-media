@@ -92,23 +92,23 @@ class GmiMediaClient:
         self.sleep = sleep
         self.monotonic = monotonic
 
-    def _request(self, method, path, *, body=None, model=None, deadline=None, retry=False):
+    def _request(self, method, path, *, body=None, model=None, deadline=None, retry=False, read_timeout=30):
         for attempt in range(3 if retry else 1):
             key = self.api_key_fn()
             if not key:
                 raise GmiError("Set GMI_API_KEY in Hermes setup before using GMI media.", "missing_credentials")
-            remaining = deadline - self.monotonic() if deadline is not None else 30
+            remaining = deadline - self.monotonic() if deadline is not None else read_timeout
             if remaining <= 0:
                 raise GmiError("GMI job deadline expired. Check its status before submitting again.", "timeout")
             try:
                 reply = self.http.request(method, f"{self.base_url}/{path}", json=body,
                     headers={"Authorization": "Bearer " + key},
-                    timeout=httpx.Timeout(min(30, remaining), connect=min(10, remaining)))
+                    timeout=httpx.Timeout(min(read_timeout, remaining), connect=min(10, remaining)))
             except httpx.RequestError:
                 if retry and attempt < 2:
                     self.sleep(min(1, max(0, remaining)))
                     continue
-                raise GmiError("GMI network request failed. Check connectivity and job status before submitting again.", "api_error") from None
+                raise GmiError("GMI network request failed. Check connectivity and job status before submitting again.", "network") from None
             if retry and reply.status_code >= 500 and attempt < 2:
                 self.sleep(min(1, max(0, remaining)))
                 continue
@@ -146,8 +146,28 @@ class GmiMediaClient:
             raise GmiError("GMI returned no model schema. Choose another model.", "empty_response")
         return record
 
-    def submit(self, model, payload):
-        data = self._request("POST", "requests", body={"model": model, "payload": payload}, model=model)
+    def find_submitted(self, model, payload, max_age_s=600):
+        """The newest job of this account with this model and payload, or None. A submit that timed out may
+        have been accepted and billed, so the caller looks here before it submits again."""
+        rows = self._request("GET", "requests?limit=20").get("requests") or []
+        now = time.time()
+        match = [r for r in rows if isinstance(r, dict) and r.get("model") == model and r.get("payload") == payload
+                 and str(r.get("status", "")).lower() not in ("failed", "error", "cancelled")
+                 and (not isinstance(r.get("created_at"), (int, float)) or now - r["created_at"] <= max_age_s)]
+        return max(match, key=lambda r: r.get("created_at") or 0, default=None)
+
+    def submit(self, model, payload, timeout_s=30):
+        try:
+            data = self._request("POST", "requests", body={"model": model, "payload": payload}, model=model, read_timeout=timeout_s)
+        except GmiError as exc:
+            if exc.kind != "network":
+                raise
+            try:
+                data = self.find_submitted(model, payload)
+            except GmiError:
+                data = None
+            if data is None:
+                raise
         request_id = data.get("request_id") or data.get("id")
         if not request_id:
             raise GmiError("GMI returned no request id. Check the console before submitting again.", "empty_response")
@@ -178,12 +198,16 @@ class GmiMediaClient:
             delay = min(5, delay * 1.5)
         raise GmiError(f"GMI job {request_id} timed out. Check its status before submitting again.", "timeout")
 
-    def run(self, model, payload, timeout_s):
-        start = self.monotonic()
-        data = self.submit(model, payload)
+    def collect(self, data, timeout_s):
+        """The finished job for a submit reply, polling for at most timeout_s; GmiError kind "timeout" if it is not done."""
         if self._terminal(data):
             return data
-        return self.poll(data["request_id"], max(0, timeout_s - (self.monotonic() - start)))
+        return self.poll(data["request_id"], timeout_s)
+
+    def run(self, model, payload, timeout_s, submit_timeout=30):
+        start = self.monotonic()
+        data = self.submit(model, payload, submit_timeout)
+        return self.collect(data, max(0, timeout_s - (self.monotonic() - start)))
 
 
 def parameters(record):

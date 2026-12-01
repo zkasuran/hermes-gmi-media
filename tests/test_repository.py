@@ -19,7 +19,7 @@ def files():
 def test_synced_copies():
     subprocess.run([sys.executable, "-B", str(ROOT / "scripts/sync_shared.py"), "--check"], check=True)
     source = (ROOT / "shared/gmi_media.py").read_bytes()
-    for kind in ("image", "video", "speech"):
+    for kind in ("image", "video", "speech", "music"):
         assert (ROOT / f"gmi-{kind}/gmi_media.py").read_bytes() == source
 
 
@@ -36,8 +36,8 @@ def test_repository_hygiene():
 
 
 def test_public_hermes_imports_and_secret_access():
-    allowed = {"agent.image_gen_provider", "agent.video_gen_provider", "agent.tts_provider", "agent.secret_scope", "hermes_cli.config"}
-    for kind in ("image", "video", "speech"):
+    allowed = {"agent.image_gen_provider", "agent.video_gen_provider", "agent.tts_provider", "agent.secret_scope", "hermes_cli.config", "hermes_constants", "tools.registry"}
+    for kind in ("image", "video", "speech", "music"):
         for path in (ROOT / f"gmi-{kind}").glob("*.py"):
             tree = ast.parse(path.read_text())
             for node in ast.walk(tree):

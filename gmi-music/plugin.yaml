@@ -1,0 +1,22 @@
+name: gmi-music
+label: GMI Cloud Music
+kind: standalone
+version: 0.2.0
+author: zkasuran
+description: >
+  Songs from lyrics and a style prompt with the MiniMax music models on GMI Cloud (minimax-music-3.0 and
+  minimax-music-2.5, about 0.15 USD per song of up to 5 minutes). Three tools: compose a song, collect a
+  song that is still being made and list the music models with their live price. A submit that times out is
+  looked up before anything is submitted again, so a billed job is collected and not paid for twice. Spends GMI
+  credits. Community plugin, not a GMI product.
+requires_hermes: ">=0.21.6"
+provides_tools:
+  - gmicloud_music_compose
+  - gmicloud_music_status
+  - gmicloud_music_models
+provides_hooks: []
+requires_env:
+  - name: GMI_API_KEY
+    description: "GMI Cloud API key (console.gmicloud.ai, API Keys). The music tools appear once it is set."
+    url: https://console.gmicloud.ai
+    secret: true

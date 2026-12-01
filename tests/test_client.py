@@ -87,10 +87,10 @@ def test_network_retry_and_post_no_retry():
         client = GmiMediaClient(lambda: "test-key-not-real", http=http, sleep=lambda _: None)
         with pytest.raises(GmiError):
             client.submit(MODEL, {})
-        assert calls == ["POST"]
+        assert calls == ["POST", "GET"]    # one submit, never repeated, then one look at the recent jobs
         with pytest.raises(GmiError):
             client.poll("1", 100)
-        assert calls == ["POST", "GET", "GET", "GET"]
+        assert calls == ["POST", "GET", "GET", "GET", "GET"]
 
 
 def test_key_per_request(client, fake):

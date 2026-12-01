@@ -1,5 +1,5 @@
 name: gmi-image
-version: 0.1.0
+version: 0.2.0
 description: "Adds GMI Cloud image with Seedream and Gemini models and spends GMI credits."
 author: zkasuran
 kind: backend

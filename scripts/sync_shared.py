@@ -11,7 +11,7 @@ def main():
     args = parser.parse_args()
     source = (ROOT / "shared/gmi_media.py").read_bytes()
     different = []
-    for name in ("gmi-image", "gmi-video", "gmi-speech"):
+    for name in ("gmi-image", "gmi-video", "gmi-speech", "gmi-music"):
         target = ROOT / name / "gmi_media.py"
         if args.check:
             if not target.exists() or target.read_bytes() != source:

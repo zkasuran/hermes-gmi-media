@@ -4,6 +4,7 @@ from copy import deepcopy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import threading
+import time
 from urllib.parse import unquote
 
 MEDIA = {"image": b"\x89PNG\r\n\x1a\n", "video": b"\x00\x00\x00\x18ftypmp42", "audio": b"ID3\x04\x00\x00\x00\x00\x00\x00"}
@@ -17,6 +18,8 @@ class FakeGmi:
         self.poll_replies = deque()
         self.jobs = {}
         self.immediate = False
+        self.drop_post = False      # accept the next job, then close the connection without a reply
+        self.listing = []           # what GET /requests?limit=N lists
         self.lock = threading.Lock()
         owner = self
 
@@ -38,6 +41,12 @@ class FakeGmi:
                     owner.requests.append({"method": self.command, "path": path, "body": body,
                                            "Authorization": self.headers.get("Authorization")})
                     status, data = owner.reply(self.command, path, body)
+                    drop = self.command == "POST" and owner.drop_post and status == 200
+                    owner.drop_post = owner.drop_post and not drop
+                if drop:
+                    self.close_connection = True
+                    self.connection.close()
+                    return
                 binary = isinstance(data, bytes)
                 data = data if binary else json.dumps(data).encode()
                 self.send_response(status)
@@ -66,7 +75,11 @@ class FakeGmi:
             result = {"request_id": rid, "status": "success",
                       "outcome": {"media_urls": [self.url + "/media/" + kind]}}
             self.jobs[rid] = result
+            self.listing.append({"request_id": rid, "model": body["model"], "payload": body["payload"],
+                                 "status": "dispatched", "created_at": int(time.time())})
             return 200, result if self.immediate else {"id": rid, "status": "queued"}
+        if method == "GET" and path.startswith("/requests?"):
+            return 200, {"requests": list(reversed(self.listing))}
         if path.startswith("/requests/"):
             if self.poll_replies:
                 return self.poll_replies.popleft()

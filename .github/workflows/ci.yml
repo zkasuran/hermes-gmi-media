@@ -27,7 +27,7 @@ jobs:
       - name: Validate plugins without warnings
         shell: bash
         run: |
-          for plugin in gmi-image gmi-video gmi-speech; do
+          for plugin in gmi-image gmi-video gmi-speech gmi-music; do
             hermes plugins validate "$plugin" | tee "$RUNNER_TEMP/$plugin-validation.txt"
             if grep -Ei 'warning|⚠' "$RUNNER_TEMP/$plugin-validation.txt"; then
               exit 1

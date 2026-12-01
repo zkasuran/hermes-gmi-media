@@ -66,6 +66,26 @@ def fake(records):
 
 
 @pytest.fixture
+def music_records():
+    return json.loads((ROOT / "tests/fixtures/gmi_music.json").read_text())["models"]
+
+
+@pytest.fixture
+def music_fake(music_records):
+    from fake_gmi import FakeGmi
+    with FakeGmi(music_records) as server:
+        yield server
+
+
+@pytest.fixture
+def music_client(music_fake):
+    from shared.gmi_media import GmiMediaClient
+    value = GmiMediaClient(lambda: "test-key-not-real", base_url=music_fake.url, sleep=lambda _: None)
+    yield value
+    value.http.close()
+
+
+@pytest.fixture
 def client(fake):
     from shared.gmi_media import GmiMediaClient
     value = GmiMediaClient(lambda: "test-key-not-real", base_url=fake.url, sleep=lambda _: None)
@@ -76,7 +96,7 @@ def client(fake):
 @pytest.fixture
 def plugins(monkeypatch):
     result = {}
-    for kind in ("image", "video", "speech"):
+    for kind in ("image", "video", "speech", "music"):
         name = "fixture_plugin_" + kind
         spec = importlib.util.spec_from_file_location(name, ROOT / f"gmi-{kind}/__init__.py",
             submodule_search_locations=[str(ROOT / f"gmi-{kind}")])
